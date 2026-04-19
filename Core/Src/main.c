@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "ui.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -101,6 +101,14 @@ int main(void)
 
   HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_3);
   HAL_TIM_PWM_Stop(&htim3, TIM_CHANNEL_3);
+
+  ui_setup(UI_STB_GPIO_Port, UI_STB_Pin, UI_CLK_GPIO_Port, UI_CLK_Pin, UI_DIO_GPIO_Port, UI_DIO_Pin);
+
+  ui_clear();
+  ui_show_cool();
+  ui_update();
+  ui_show_end();
+  ui_update();
 
   //EXTI0_1_IRQHandler_Config();
 
