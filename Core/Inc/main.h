@@ -73,8 +73,6 @@ void Error_Handler(void);
 #define NTC3_nc_GPIO_Port GPIOA
 #define POWER_240V_Pin GPIO_PIN_7
 #define POWER_240V_GPIO_Port GPIOA
-#define BUZZERx_Pin GPIO_PIN_0
-#define BUZZERx_GPIO_Port GPIOB
 #define SYNC_50Hz_Pin GPIO_PIN_1
 #define SYNC_50Hz_GPIO_Port GPIOB
 #define SYNC_50Hz_EXTI_IRQn EXTI0_1_IRQn
