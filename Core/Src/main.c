@@ -21,6 +21,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "cmsis_gcc.h"
+#include "stm32f0xx_hal.h"
+#include "max31855.h"
 #include "ui.h"
 /* USER CODE END Includes */
 
@@ -41,17 +44,20 @@
 
 /* Private variables ---------------------------------------------------------*/
 ADC_HandleTypeDef hadc;
+DMA_HandleTypeDef hdma_adc;
 
 TIM_HandleTypeDef htim3;
 TIM_HandleTypeDef htim14;
 
 /* USER CODE BEGIN PV */
+uint16_t adc_buffer[NUM_ADC_CHANNELS];
 
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_DMA_Init(void);
 static void MX_TIM14_Init(void);
 static void MX_ADC_Init(void);
 static void MX_TIM3_Init(void);
@@ -61,7 +67,6 @@ static void MX_TIM3_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-volatile uint8_t wait = 1;
 
 /* USER CODE END 0 */
 
@@ -94,21 +99,34 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_TIM14_Init();
   MX_ADC_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_3);
-  HAL_TIM_PWM_Stop(&htim3, TIM_CHANNEL_3);
+    //HAL_TIM_PWM_Start(&htim3, TIM_CHANNEL_3);
+  //HAL_TIM_PWM_Stop(&htim3, TIM_CHANNEL_3);
 
-  ui_setup(UI_STB_GPIO_Port, UI_STB_Pin, UI_CLK_GPIO_Port, UI_CLK_Pin, UI_DIO_GPIO_Port, UI_DIO_Pin);
+  max31855_setup();
+  ui_setup();
 
   ui_clear();
+  //ui_show_error(123);
   ui_show_cool();
   ui_update();
-  ui_show_end();
-  ui_update();
+  //ui_show_end();
+  //ui_update();
+
+  // Setup ADC for NTC temperature measurements
+  // if (HAL_ADCEx_Calibration_Start(&hadc) != HAL_OK)
+  // {
+  //   Error_Handler();
+  // }
+  // if (HAL_ADC_Start_DMA(&hadc, (uint32_t*)adc_buffer, NUM_ADC_CHANNELS) != HAL_OK)
+  // {
+  //   Error_Handler();
+  // }
 
   //EXTI0_1_IRQHandler_Config();
 
@@ -160,12 +178,23 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  int16_t thermocoupleTemp = 0;
 
   while (1)
   {
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    thermocoupleTemp = max31855_read_temperature();
+    if (thermocoupleTemp >= ERR)
+      ui_show_error(thermocoupleTemp);
+    else
+      ui_show_temp(thermocoupleTemp, 0);
+
+    //uint16_t temp = adc_buffer[0];
+    //ui_show_temp(temp, 0);
+    ui_update();
+    HAL_Delay(1000);
   }
   /* USER CODE END 3 */
 }
@@ -235,12 +264,12 @@ static void MX_ADC_Init(void)
   hadc.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
   hadc.Init.LowPowerAutoWait = DISABLE;
   hadc.Init.LowPowerAutoPowerOff = DISABLE;
-  hadc.Init.ContinuousConvMode = DISABLE;
+  hadc.Init.ContinuousConvMode = ENABLE;
   hadc.Init.DiscontinuousConvMode = DISABLE;
   hadc.Init.ExternalTrigConv = ADC_SOFTWARE_START;
   hadc.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
-  hadc.Init.DMAContinuousRequests = DISABLE;
-  hadc.Init.Overrun = ADC_OVR_DATA_PRESERVED;
+  hadc.Init.DMAContinuousRequests = ENABLE;
+  hadc.Init.Overrun = ADC_OVR_DATA_OVERWRITTEN;
   if (HAL_ADC_Init(&hadc) != HAL_OK)
   {
     Error_Handler();
@@ -259,14 +288,6 @@ static void MX_ADC_Init(void)
   /** Configure for the selected ADC regular channel to be converted.
   */
   sConfig.Channel = ADC_CHANNEL_1;
-  if (HAL_ADC_ConfigChannel(&hadc, &sConfig) != HAL_OK)
-  {
-    Error_Handler();
-  }
-
-  /** Configure for the selected ADC regular channel to be converted.
-  */
-  sConfig.Channel = ADC_CHANNEL_4;
   if (HAL_ADC_ConfigChannel(&hadc, &sConfig) != HAL_OK)
   {
     Error_Handler();
@@ -383,6 +404,22 @@ static void MX_TIM14_Init(void)
 }
 
 /**
+  * Enable DMA controller clock
+  */
+static void MX_DMA_Init(void)
+{
+
+  /* DMA controller clock enable */
+  __HAL_RCC_DMA1_CLK_ENABLE();
+
+  /* DMA interrupt init */
+  /* DMA1_Channel1_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA1_Channel1_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Channel1_IRQn);
+
+}
+
+/**
   * @brief GPIO Initialization Function
   * @param None
   * @retval None
@@ -403,10 +440,10 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(LOWER_GPIO_Port, LOWER_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOA, UI_DIO_Pin|UI_CLK_Pin|UI_STB_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOA, THERMOCOUPLE_CS_Pin|UI_STB_Pin|TOP_MIDDLE_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(TOP_MIDDLE_GPIO_Port, TOP_MIDDLE_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(GPIOA, UI_DIO_Pin|UI_CLK_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, TOP_FRONT_Pin|TOP_BACK_Pin|LIGHT_Pin|MAIN_FAN_Pin, GPIO_PIN_SET);
@@ -421,12 +458,21 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(LOWER_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : W_TX_nc_Pin W_RX_nc_Pin */
-  GPIO_InitStruct.Pin = W_TX_nc_Pin|W_RX_nc_Pin;
+  /*Configure GPIO pins : PA2 PA3 */
+  GPIO_InitStruct.Pin = GPIO_PIN_2|GPIO_PIN_3;
   GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
   GPIO_InitStruct.Alternate = GPIO_AF1_USART1;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : THERMOCOUPLE_CS_Pin UI_DIO_Pin UI_CLK_Pin UI_STB_Pin
+                           TOP_MIDDLE_Pin */
+  GPIO_InitStruct.Pin = THERMOCOUPLE_CS_Pin|UI_DIO_Pin|UI_CLK_Pin|UI_STB_Pin
+                          |TOP_MIDDLE_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pins : PA5 PA6 */
@@ -454,13 +500,6 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(ECN2_GPIO_Port, &GPIO_InitStruct);
-
-  /*Configure GPIO pins : UI_DIO_Pin UI_CLK_Pin UI_STB_Pin TOP_MIDDLE_Pin */
-  GPIO_InitStruct.Pin = UI_DIO_Pin|UI_CLK_Pin|UI_STB_Pin|TOP_MIDDLE_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pins : TOP_FRONT_Pin TOP_BACK_Pin PCB_FAN_Pin LIGHT_Pin
                            MAIN_FAN_Pin */
@@ -494,7 +533,6 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 			 count--;
 		 } else {
 			 count++;
-			 wait = 0;
 		 }
 		 return;
 	}
@@ -509,6 +547,17 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 	}
 
 }
+
+// void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef* hadcInt)
+// {
+//   __NOP();
+//     //if (hadc == &hadc1) {
+//     //  adc_ntc_main = HAL_ADC_GetValue(&hadc1);
+//     //}
+//     //else {
+      
+//     //}
+// }
 
 /* USER CODE END 4 */
 

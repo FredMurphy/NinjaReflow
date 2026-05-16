@@ -1,18 +1,11 @@
 #include "ui.h"
 #include "stm32f0xx_hal_gpio.h"
 
-GPIO_InitTypeDef DIO_AsOutput = {0, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL, GPIO_SPEED_FREQ_LOW};
-GPIO_InitTypeDef DIO_AsInput = {0, GPIO_MODE_INPUT, GPIO_PULLUP, GPIO_SPEED_FREQ_LOW};
-
-GPIO_TypeDef* stb_Port;
-uint16_t stb_Pin;
-GPIO_TypeDef* clk_Port;
-uint16_t clk_Pin;
-GPIO_TypeDef* dio_Port;
-uint16_t dio_Pin;
+GPIO_InitTypeDef DIO_AsOutput = {UI_DIO_Pin, GPIO_MODE_OUTPUT_PP, GPIO_NOPULL, GPIO_SPEED_FREQ_LOW};
+GPIO_InitTypeDef DIO_AsInput = {UI_DIO_Pin, GPIO_MODE_INPUT, GPIO_PULLUP, GPIO_SPEED_FREQ_LOW};
 
 // The SP101 aligns each digit on a 16-bit boundary, so easiest to use 16-bit ints
-uint16_t data[DIGITS];
+uint16_t ui_data[DIGITS];
 
 uint16_t digits[] = {
     0b0000001111110000, // 0
@@ -33,6 +26,7 @@ uint16_t digits[] = {
     0b0000000000110000, // l
     0b0000000010101000, // n
     0b0000000011101000, // o
+    0b0000000000101000, // o
 };
 
 #define BLANK 10
@@ -42,26 +36,32 @@ uint16_t digits[] = {
 #define ALPHA_l 14
 #define ALPHA_n 15
 #define APLHA_o 16
+#define ALPHA_r 17
 
 void start() {
-    HAL_GPIO_WritePin(stb_Port, stb_Pin, GPIO_PIN_RESET);
+    // Ensure MAX31855 is not selected as these share clock and data lines
+    HAL_GPIO_WritePin(THERMOCOUPLE_CS_GPIO_Port, THERMOCOUPLE_CS_Pin, GPIO_PIN_SET);
+    // clock high
+    HAL_GPIO_WritePin(UI_CLK_GPIO_Port, UI_CLK_Pin, GPIO_PIN_SET);
+    // enable
+    HAL_GPIO_WritePin(UI_STB_GPIO_Port, UI_STB_Pin, GPIO_PIN_RESET);
 }
 
 void stop() {
-    HAL_GPIO_WritePin(stb_Port, stb_Pin, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(UI_STB_GPIO_Port, UI_STB_Pin, GPIO_PIN_SET);
 }
 
 void send(uint16_t data, uint8_t bits)
 {
     for (uint8_t i = 0; i < bits; i++) {
         // clock low
-        HAL_GPIO_WritePin(clk_Port, clk_Pin, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(UI_CLK_GPIO_Port, UI_CLK_Pin, GPIO_PIN_RESET);
         // send bit
-        HAL_GPIO_WritePin(dio_Port, dio_Pin, data & 1 ? GPIO_PIN_SET : GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(UI_DIO_GPIO_Port, UI_DIO_Pin, data & 1 ? GPIO_PIN_SET : GPIO_PIN_RESET);
         // shift bits
         data >>= 1;
         // clock high
-        HAL_GPIO_WritePin(clk_Port, clk_Pin, GPIO_PIN_SET);
+        HAL_GPIO_WritePin(UI_CLK_GPIO_Port, UI_CLK_Pin, GPIO_PIN_SET);
   }
 }
 
@@ -72,8 +72,20 @@ void sendCommand(uint8_t command)
     stop();
 }
 
+void setDioAsOutput()
+{
+    HAL_GPIO_Init(UI_DIO_GPIO_Port, &DIO_AsOutput);
+}
+
+void setDioAsInput()
+{
+    HAL_GPIO_Init(UI_DIO_GPIO_Port, &DIO_AsInput);
+}
+
 // Sends all the display data at once
 void ui_update() {
+
+    setDioAsOutput();
     // Use auto increment addressing mode
     sendCommand(TM16XX_CMD_DATA_AUTO);
 
@@ -82,7 +94,7 @@ void ui_update() {
     send(TM16XX_CMD_ADDRESS, 8);
 	// send the data in 2-byte chunks
     for (int i = 0; i < DIGITS; i++) {
-        send(data[i],16);
+        send(ui_data[i],16);
     }
 	stop();
 }
@@ -90,21 +102,12 @@ void ui_update() {
 void setDigit(uint8_t index, uint8_t value)
 {
     // Mask so we don't alter non-digit bits
-    uint16_t b = data[index];
+    uint16_t b = ui_data[index];
     b &= 0b1111110000000111;
     b |= digits[value];
-    data[index] = (data[index] & ~0b0000001111111000) | digits[value];
+    ui_data[index] = (ui_data[index] & ~0b0000001111111000) | digits[value];
 }
 
-void setDioAsOutput()
-{
-    HAL_GPIO_Init(dio_Port, &DIO_AsOutput);
-}
-
-void setDioAsInput()
-{
-    HAL_GPIO_Init(dio_Port, &DIO_AsInput);
-}
 
 uint8_t receiveByte()
 {
@@ -114,14 +117,14 @@ uint8_t receiveByte()
         received >>= 1;
 
          // clock low
-        HAL_GPIO_WritePin(clk_Port, clk_Pin, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(UI_CLK_GPIO_Port, UI_CLK_Pin, GPIO_PIN_RESET);
 
-        if (HAL_GPIO_ReadPin(dio_Port, dio_Pin) == GPIO_PIN_SET) {
+        if (HAL_GPIO_ReadPin(UI_DIO_GPIO_Port, UI_DIO_Pin) == GPIO_PIN_SET) {
             received |= 0x80;
         }
 
         // clock high
-        HAL_GPIO_WritePin(clk_Port, clk_Pin, GPIO_PIN_SET);
+        HAL_GPIO_WritePin(UI_CLK_GPIO_Port, UI_CLK_Pin, GPIO_PIN_SET);
   }
   return received;
 }
@@ -129,40 +132,29 @@ uint8_t receiveByte()
 void showColon()
 {
     // show : between time digits
-    data[0] |= 1<<2;
-    data[1] |= 1<<2;
+    ui_data[0] |= 1<<2;
+    ui_data[1] |= 1<<2;
 }
 void hideColon()
 {
     // hide : between time digits
-    data[0] &= ~1<<2;
-    data[1] &= ~1<<2;
+    ui_data[0] &= ~1<<2;
+    ui_data[1] &= ~1<<2;
 }
 
-void ui_setup(GPIO_TypeDef* STB_Port, uint16_t STB_Pin, GPIO_TypeDef* CLK_Port, uint16_t CLK_Pin, GPIO_TypeDef* DIO_Port, uint16_t DIO_Pin)
+void ui_setup()
 {
-    stb_Port = STB_Port;
-    stb_Pin = STB_Pin;
-    clk_Port = CLK_Port;
-    clk_Pin = CLK_Pin;
-    dio_Port = DIO_Port;
-    dio_Pin = DIO_Pin;
+    // Off
+    HAL_GPIO_WritePin(UI_STB_GPIO_Port, UI_STB_Pin, GPIO_PIN_SET);
 
-    DIO_AsOutput.Pin = DIO_Pin;
-    DIO_AsInput.Pin = DIO_Pin;
-
-    setDioAsOutput();
-    HAL_GPIO_WritePin(stb_Port, stb_Pin, GPIO_PIN_SET);
-    HAL_GPIO_WritePin(clk_Port, clk_Pin, GPIO_PIN_SET);
-    HAL_GPIO_WritePin(dio_Port, dio_Pin, GPIO_PIN_SET);
-    // On and full brightness
+    // Display on and full brightness
     ui_brightness(7);
 }
 
 void ui_clear()
 {
     for (int i = 0; i < DIGITS; i++) {
-        data[i] = 0;
+        ui_data[i] = 0;
     }
 	ui_update();
 }
@@ -195,34 +187,63 @@ void ui_show_time(uint16_t seconds)
     showColon();
 }
 
-void ui_show_temp(uint16_t temp, uint8_t showF)
-{
+void ui_show_number(uint16_t display) {
+    if (display > 999)
+        display = 999;
+    
     uint8_t hideZero = 1;
-    uint8_t temp100 = temp / 100;
-    temp = temp % 100;
-    if (temp100 == 0) {
-        temp100 = BLANK;
+    uint8_t display100 = display / 100;
+    display = display % 100;
+    if (display100 == 0) {
+        display100 = BLANK;
     } else {
         hideZero = 0;
     }
         
-    uint8_t temp10 = temp / 10;
-    temp = temp % 10;
-    if (temp10 == 0 && hideZero) {
-        temp10 = BLANK;
+    uint8_t display10 = display / 10;
+    display = display % 10;
+    if (display10 == 0 && hideZero) {
+        display10 = BLANK;
     }
 
-    setDigit(4, temp100);
-    setDigit(5, temp10);
-    setDigit(6, temp);
+    setDigit(4, display100);
+    setDigit(5, display10);
+    setDigit(6, display);
+
+    ui_data[3] &= ~(1<<2); // C
+    ui_data[2] &= ~(1<<2); // F
+}
+
+// Expects temperature as taken from MAX31855 - i.e. Celcius*4
+void ui_show_temp(uint16_t temp, uint8_t showF)
+{
+    // divide by 4 and round up any half
+    uint16_t display = temp >> 2;
+    
+    if (temp & 0x02)
+     display++;
+
+    // TODO - convert to F?
+
+    ui_show_number(display);
 
     if (showF) {
-        data[2] |= 1<<2;    // F
-        data[3] &= ~(1<<2); // C
+        ui_data[2] |= 1<<2;    // F
+        //data[3] &= ~(1<<2); // C
     } else {
-        data[3] |= 1<<2;    // C
-        data[2] &= ~(1<<2); // F
+        ui_data[3] |= 1<<2;    // C
+        //data[2] &= ~(1<<2); // F
     }
+}
+
+void ui_show_error(uint16_t code) {
+    code -= ERR;
+    setDigit(0, ALPHA_E);
+    setDigit(1, ALPHA_r);
+    setDigit(2, ALPHA_r);
+    setDigit(3, BLANK);
+    hideColon();
+    ui_show_number(code);
 }
 
 void ui_show_cool()

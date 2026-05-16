@@ -61,16 +61,8 @@ void Error_Handler(void);
 /* Private defines -----------------------------------------------------------*/
 #define LOWER_Pin GPIO_PIN_0
 #define LOWER_GPIO_Port GPIOF
-#define NTC_TRIACx_Pin GPIO_PIN_0
-#define NTC_TRIACx_GPIO_Port GPIOA
-#define NTC_MAINx_Pin GPIO_PIN_1
-#define NTC_MAINx_GPIO_Port GPIOA
-#define W_TX_nc_Pin GPIO_PIN_2
-#define W_TX_nc_GPIO_Port GPIOA
-#define W_RX_nc_Pin GPIO_PIN_3
-#define W_RX_nc_GPIO_Port GPIOA
-#define NTC3_nc_Pin GPIO_PIN_4
-#define NTC3_nc_GPIO_Port GPIOA
+#define THERMOCOUPLE_CS_Pin GPIO_PIN_4
+#define THERMOCOUPLE_CS_GPIO_Port GPIOA
 #define POWER_240V_Pin GPIO_PIN_7
 #define POWER_240V_GPIO_Port GPIOA
 #define SYNC_50Hz_Pin GPIO_PIN_1
@@ -101,7 +93,7 @@ void Error_Handler(void);
 #define MAIN_FAN_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
-
+#define NUM_ADC_CHANNELS 2
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus

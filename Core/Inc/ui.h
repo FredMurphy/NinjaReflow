@@ -6,6 +6,7 @@
 extern "C" {
 #endif
 
+#include "main.h"
 #include "stm32f0xx_hal.h"
 
 #define TM16XX_CMD_DATA_AUTO 0x40
@@ -26,16 +27,21 @@ typedef enum
     BUTTON_LIGHT = 1<<4
 } UI_Buttons;
 
-void ui_setup(GPIO_TypeDef* STB_Port, uint16_t STB_Pin, GPIO_TypeDef* CLK_Port, uint16_t CLK_Pin, GPIO_TypeDef* DIO_Port, uint16_t DIO_Pin);
+void ui_setup();
 void ui_brightness(uint8_t brightness);
 void ui_clear();
 void ui_show_time(uint16_t seconds);
 void ui_show_temp(uint16_t temp, uint8_t showF);
+void ui_show_error(uint16_t code);
 void ui_show_cool();
 void ui_show_end();
 void ui_update();
 UI_Buttons ui_get_buttons();
 
 void ui_test();
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* __UI_H */
