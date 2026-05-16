@@ -94,6 +94,14 @@ void Error_Handler(void);
 
 /* USER CODE BEGIN Private defines */
 #define NUM_ADC_CHANNELS 2
+#define UART_BUFFER_LEN 100
+
+#define ERR 0x1000U
+#define ERR_NOT_MAX31855 0x1001U
+#define ERR_FAULT_OPEN 0x1002U
+#define ERR_FAULT_SHORT_GND 0x1003U
+#define ERR_FAULT_SHORT_VCC 0x1004U
+
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus
